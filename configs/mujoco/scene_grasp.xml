@@ -4,6 +4,8 @@
   <option timestep="0.002" gravity="0 0 -9.81"/>
 
   <worldbody>
+    <!-- 俯视相机（看向桌面上的杆），用于渲染 RGB-D 喂感知流水线 -->
+    <camera name="grasp_cam" pos="0.5 0 0.75" xyaxes="1 0 0 0 1 0" fovy="50"/>
     <!-- table top surface at z = 0.32 -->
     <body name="table" pos="0.5 0 0.30">
       <geom name="table_top" type="box" size="0.25 0.25 0.02" rgba="0.45 0.32 0.22 1"/>
