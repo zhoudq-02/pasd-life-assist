@@ -32,6 +32,7 @@ sys.path.append(str(BASE / "utils"))
 sys.path.append(str(REPO / "src"))
 
 from graspnet import GraspNet, pred_decode
+from collision_detector import ModelFreeCollisionDetector
 from data_utils import CameraInfo, create_point_cloud_from_depth_image
 
 CHECKPOINT = str(YOLO_DIR / "logs" / "log_rs" / "checkpoint-rs.tar")
@@ -65,15 +66,25 @@ def make_end_points(device: torch.device, num_point: int = 20000):
     else:
         idxs = np.arange(len(cloud_masked))
     xyz = torch.from_numpy(cloud_masked[idxs][np.newaxis].astype(np.float32)).to(device)
-    return {"point_clouds": xyz}
+    return {"point_clouds": xyz}, cloud_masked.astype(np.float32)
 
 
-def best_grasp(net: torch.device, end_points: dict):
+def collision_filter(gg: GraspGroup, scene_points: np.ndarray,
+                     voxel_size: float = 0.01, collision_thresh: float = 0.01) -> GraspGroup:
+    """Remove grasps that collide with the scene (scene_points is a numpy (N,3) array)."""
+    mfcdetector = ModelFreeCollisionDetector(scene_points, voxel_size=voxel_size)
+    collision_mask = mfcdetector.detect(gg, approach_dist=0.05, collision_thresh=collision_thresh)
+    return gg[~collision_mask]
+
+
+def best_grasp(net: torch.device, end_points: dict, scene_points=None):
     """Return the best grasp as (translation, rotation_matrix, score, width)."""
     with torch.no_grad():
         end_points = net(end_points)
         grasp_preds = pred_decode(end_points)
     gg = GraspGroup(grasp_preds[0].detach().cpu().numpy())
+    if scene_points is not None:
+        gg = collision_filter(gg, scene_points)
     gg = gg.nms()
     gg = gg.sort_by_score()
     if len(gg) == 0:
@@ -87,12 +98,12 @@ def main() -> None:
     print(f"device = {device}", flush=True)
 
     net = load_net(device)
-    end_points = make_end_points(device)
+    end_points, scene_pts = make_end_points(device)
     with torch.no_grad():
         raw = pred_decode(net(end_points))
     print(f"GraspNet 推理: 原始抓取数 = {len(raw[0])}", flush=True)
 
-    grasp = best_grasp(net, end_points)
+    grasp = best_grasp(net, end_points, scene_pts)
     if grasp is None:
         print("无抓取位姿", flush=True)
         return
