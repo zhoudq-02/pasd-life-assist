@@ -34,3 +34,6 @@ data/real/
 # 第三方 vendored 仓库
 agilex_arm_mujoco/                  # 模型已拷贝到 configs/mujoco/
 YOLO_World-SAM-GraspNet/            # 感知流水线（含 GB 级模型权重，需 GPU 单独装）
+
+# 仿真运行时可视化产物
+sim_*.png
