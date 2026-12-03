@@ -34,6 +34,7 @@ class PiperGraspEnv:
         self._height, self._width = height, width
         self._renderer = None
         self._depth_renderer = None
+        self.viewer = None
         self._cam = mujoco.MjvCamera()
         self._cam.lookat[:] = [0.5, 0.0, 0.3]
         self._cam.distance = 1.2
