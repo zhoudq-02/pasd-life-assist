@@ -35,6 +35,13 @@ class PiperKinematics:
         self._mj.mj_forward(self._m, d)
         return d.xpos[self._ee].copy()
 
+    def fkine_pose(self, q):
+        """Forward kinematics: gripper (link7) position (3,) and rotation (3,3)."""
+        d = self._d
+        d.qpos[:6] = q
+        self._mj.mj_forward(self._m, d)
+        return d.xpos[self._ee].copy(), d.xmat[self._ee].reshape(3, 3).copy()
+
     def _jacobian(self, q: np.ndarray) -> np.ndarray:
         m, d = self._m, self._d
         eps = 1e-3
