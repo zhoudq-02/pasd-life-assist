@@ -34,6 +34,9 @@
 
         <camera name="cam" pos="0.85 0.8 1.6" xyaxes="0 -1 0 1 0 0.5" mode="fixed" />
 
+        <!-- GraspNet 预测抓取位姿的可视化标记（红色小球，脚本里设 site_xpos） -->
+        <site name="grasp_site" type="sphere" size="0.02" rgba="1 0 0 0.9" />
+
         <body name="mocap" mocap="true" pos="0.8 0.6 0.74">
             <geom name="mocap" type="sphere" size="0.000001"/>
         </body>

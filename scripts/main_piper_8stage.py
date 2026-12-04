@@ -71,8 +71,12 @@ def render(m, d, cam_name="cam"):
 def detect_grasp(rgb, depth, device, target_class=None):
     """YOLO + SAM + GraspNet -> (translation, rotation_matrix, width)。"""
     boxes, vis = detect_objects(rgb, target_class=target_class)
+    if not boxes and target_class:
+        print(f"警告: 未检测到 '{target_class}'，回退到自动模式", flush=True)
+        target_class = None
+        boxes, vis = detect_objects(rgb, target_class=None)
     Image.fromarray(cv2.cvtColor(vis, cv2.COLOR_BGR2RGB)).save(str(REPO / "sim_yolo.png"))
-    print(f"YOLO 检测（目标={target_class or '自动'}）: {len(boxes)} 个框", flush=True)
+    print(f"YOLO 检测（目标={target_class or '自动'}）: {len(boxes)} 个框 -> sim_yolo.png", flush=True)
     sam_mask = None
     if boxes:
         best_box = max(boxes, key=lambda x: x["conf"])
@@ -201,7 +205,7 @@ def execute_8stage(env, robot, T_wo):
 def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     m, d = load_scene()
-    # 让水果自由落体到桌面（先 step 一段再感知，否则物体浮在半空）
+    # 让水果自由落体到桌面
     for _ in range(1000):
         mujoco.mj_step(m, d)
 
@@ -209,25 +213,36 @@ def main() -> None:
     robot.set_base(PIPER_BASE)
     robot.set_joint(HOME)
 
-    # 相机 -> 世界变换（GraspNet 光学约定）
-    cam_id = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, "cam")
-    R_cam = m.cam_mat0[cam_id].reshape(3, 3).copy()
-    t_cam = m.cam_pos[cam_id].copy()
-    R_grasp = R_cam @ np.diag([1.0, -1.0, -1.0])
+    arm_acts = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"joint{i}") for i in range(1, 7)]
+    gripper_act = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, "gripper")
+    grasp_site = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "grasp_site")
 
-    # 渲染 + 检测
+    # ① 先出 MuJoCo 实时画面
+    try:
+        viewer = mujoco.viewer.launch_passive(m, d)
+    except Exception:
+        viewer = None
+    print("① MuJoCo 实时画面已打开（看机械臂和水果）", flush=True)
+
+    # ② 渲染 RGB-D
     rgb, depth = render(m, d)
     Image.fromarray(rgb).save(str(REPO / "sim_cam_rgb.png"))
+    print("② 相机 RGB 已保存 -> sim_cam_rgb.png", flush=True)
+
+    # ③ 选取物体
     try:
-        target_class = input("要抓取哪个物体？(apple/banana/box，直接回车=自动): ").strip() or None
+        target_class = input("③ 要抓取哪个物体？(apple/banana/box，直接回车=自动): ").strip() or None
     except EOFError:
         target_class = None
+
+    # ④ YOLO + SAM + GraspNet（含可视化：sim_yolo.png / sim_sam_mask.png）
     grasp = detect_grasp(rgb, depth, device, target_class)
     if grasp is None:
         print("无抓取", flush=True)
-        return
+        os._exit(0)
     trans, rot, width = grasp
-    # 相机 -> 世界变换（与原 UR5 场景一致的相机外参，SO3.TwoVectors 方式）
+
+    # 相机 -> 世界变换
     n_wc = np.array([0.0, -1.0, 0.0])
     o_wc = np.array([-1.0, 0.0, -0.5])
     t_wc = np.array([0.85, 0.8, 1.6])
@@ -235,17 +250,16 @@ def main() -> None:
     R = np.asarray(rot, dtype=float)
     T_co = sm.SE3.Trans(np.asarray(trans, dtype=float)) * sm.SE3(sm.SO3.TwoVectors(x=R[:, 0], y=R[:, 1]))
     T_wo = T_wc * T_co
-    print(f"最佳抓取(世界) = {T_wo.t.round(3)}  width={width:.3f}", flush=True)
+    print(f"⑤ 最佳抓取(世界) = {T_wo.t.round(3)}  width={width:.3f}", flush=True)
 
-    # 环境 + viewer（先启动 viewer，env.step 里 sync 让画面实时更新）
-    arm_acts = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"joint{i}") for i in range(1, 7)]
-    gripper_act = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, "gripper")
+    # ⑥ 在 MuJoCo 里标记 GraspNet 预测抓取位姿（红色小球）
+    d.site_xpos[grasp_site] = T_wo.t
+    mujoco.mj_forward(m, d)
+    if viewer is not None:
+        viewer.sync()
+    print("⑥ GraspNet 抓取位姿已用红色小球标记在场景中", flush=True)
 
-    try:
-        viewer = mujoco.viewer.launch_passive(m, d)
-    except Exception:
-        viewer = None
-
+    # ⑦ 执行 8 段轨迹
     env = type("Env", (), {})()
     env.mj_model, env.mj_data = m, d
     env.robot = robot
@@ -260,14 +274,14 @@ def main() -> None:
     env.step = step
 
     execute_8stage(env, robot, T_wo)
-    print("\n8 段轨迹执行完成", flush=True)
+    print("\n⑦ 8 段轨迹执行完成", flush=True)
 
     if viewer is not None:
         try:
             input("\n按回车关闭 viewer...")
         except (EOFError, KeyboardInterrupt):
             pass
-    # os._exit 绕过 mujoco viewer 析构时的 segfault（headless / conda run 下必现）
+    # os._exit 绕过 mujoco viewer 析构时的 segfault
     os._exit(0)
 
 
