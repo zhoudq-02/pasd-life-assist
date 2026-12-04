@@ -71,20 +71,18 @@ def render(m, d, cam_name="cam"):
 def detect_grasp(rgb, depth, device, target_class=None):
     """YOLO + SAM + GraspNet -> (translation, rotation_matrix, width)。"""
     boxes, vis = detect_objects(rgb, target_class=target_class)
-    if not boxes and target_class:
-        print(f"警告: 未检测到 '{target_class}'，回退到自动模式", flush=True)
-        target_class = None
-        boxes, vis = detect_objects(rgb, target_class=None)
     Image.fromarray(cv2.cvtColor(vis, cv2.COLOR_BGR2RGB)).save(str(REPO / "sim_yolo.png"))
     print(f"YOLO 检测（目标={target_class or '自动'}）: {len(boxes)} 个框 -> sim_yolo.png", flush=True)
+    if not boxes:
+        print(f"未检测到{' ' + target_class if target_class else '任何物体'}，不预测抓取位姿，退出", flush=True)
+        return None
     sam_mask = None
-    if boxes:
-        best_box = max(boxes, key=lambda x: x["conf"])
-        predictor = choose_model()
-        predictor.set_image(rgb)
-        _, sam_mask = process_sam_results(predictor(bboxes=[best_box["xyxy"]]))
-        if sam_mask is not None:
-            Image.fromarray(sam_mask).save(str(REPO / "sim_sam_mask.png"))
+    best_box = max(boxes, key=lambda x: x["conf"])
+    predictor = choose_model()
+    predictor.set_image(rgb)
+    _, sam_mask = process_sam_results(predictor(bboxes=[best_box["xyxy"]]))
+    if sam_mask is not None:
+        Image.fromarray(sam_mask).save(str(REPO / "sim_sam_mask.png"))
 
     fovy = np.pi / 4
     fy = (H / 2.0) / np.tan(fovy / 2.0)
