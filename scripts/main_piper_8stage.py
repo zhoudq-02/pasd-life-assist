@@ -68,11 +68,11 @@ def render(m, d, cam_name="cam"):
     return r.render(), rd.render()
 
 
-def detect_grasp(rgb, depth, device):
+def detect_grasp(rgb, depth, device, target_class=None):
     """YOLO + SAM + GraspNet -> (translation, rotation_matrix, width)。"""
-    boxes, vis = detect_objects(rgb, target_class=None)
+    boxes, vis = detect_objects(rgb, target_class=target_class)
     Image.fromarray(cv2.cvtColor(vis, cv2.COLOR_BGR2RGB)).save(str(REPO / "sim_yolo.png"))
-    print(f"YOLO 检测: {len(boxes)} 个框", flush=True)
+    print(f"YOLO 检测（目标={target_class or '自动'}）: {len(boxes)} 个框", flush=True)
     sam_mask = None
     if boxes:
         best_box = max(boxes, key=lambda x: x["conf"])
@@ -218,7 +218,11 @@ def main() -> None:
     # 渲染 + 检测
     rgb, depth = render(m, d)
     Image.fromarray(rgb).save(str(REPO / "sim_cam_rgb.png"))
-    grasp = detect_grasp(rgb, depth, device)
+    try:
+        target_class = input("要抓取哪个物体？(apple/banana/box，直接回车=自动): ").strip() or None
+    except EOFError:
+        target_class = None
+    grasp = detect_grasp(rgb, depth, device, target_class)
     if grasp is None:
         print("无抓取", flush=True)
         return
@@ -248,7 +252,7 @@ def main() -> None:
 
     def step(action):
         d.ctrl[arm_acts] = action[:6]
-        d.ctrl[gripper_act] = action[6] / 255.0 * 0.035  # 0=open .. 255=closed -> 0..0.035
+        d.ctrl[gripper_act] = (255 - action[6]) / 255.0 * 0.035  # 0=open(ctrl 0.035) .. 255=closed(ctrl 0)
         mujoco.mj_step(m, d)
         if viewer is not None:
             viewer.sync()
