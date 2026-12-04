@@ -158,7 +158,7 @@ def execute_8stage(env, robot, T_wo):
 
     # 4. 提起
     t4 = 1
-    T4 = sm.SE3.Trans(0.0, 0.0, 0.15) * T3
+    T4 = sm.SE3.Trans(0.0, 0.0, 0.06) * T3
     p4 = TrajectoryPlanner(TrajectoryParameter(
         CartesianParameter(LinePositionParameter(T3.t, T4.t), OneAttitudeParameter(SO3(T3.R), SO3(T4.R))),
         QuinticVelocityParameter(t4)))
@@ -166,7 +166,7 @@ def execute_8stage(env, robot, T_wo):
 
     # 5. 平移（到放置区）
     t5 = 1
-    T5 = sm.SE3.Trans(0.2, 0.2, T4.t[2]) * sm.SE3(SO3(T4.R))
+    T5 = sm.SE3.Trans(1.2, 0.9, T4.t[2]) * sm.SE3(SO3(T4.R))
     p5 = TrajectoryPlanner(TrajectoryParameter(
         CartesianParameter(LinePositionParameter(T4.t, T5.t), OneAttitudeParameter(SO3(T4.R), SO3(T5.R))),
         QuinticVelocityParameter(t5)))
@@ -174,7 +174,7 @@ def execute_8stage(env, robot, T_wo):
 
     # 6. 放置（下降 + 松爪）
     t6 = 1
-    T6 = sm.SE3.Trans(0.0, 0.0, -0.08) * T5
+    T6 = sm.SE3.Trans(0.0, 0.0, -0.05) * T5
     p6 = TrajectoryPlanner(TrajectoryParameter(
         CartesianParameter(LinePositionParameter(T5.t, T6.t), OneAttitudeParameter(SO3(T5.R), SO3(T6.R))),
         QuinticVelocityParameter(t6)))
@@ -185,7 +185,7 @@ def execute_8stage(env, robot, T_wo):
 
     # 7. 抬起
     t7 = 1
-    T7 = sm.SE3.Trans(0.0, 0.0, 0.1) * T6
+    T7 = sm.SE3.Trans(0.0, 0.0, 0.05) * T6
     p7 = TrajectoryPlanner(TrajectoryParameter(
         CartesianParameter(LinePositionParameter(T6.t, T7.t), OneAttitudeParameter(SO3(T6.R), SO3(T7.R))),
         QuinticVelocityParameter(t7)))
