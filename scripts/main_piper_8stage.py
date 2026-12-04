@@ -201,6 +201,9 @@ def execute_8stage(env, robot, T_wo):
 def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     m, d = load_scene()
+    # 让水果自由落体到桌面（先 step 一段再感知，否则物体浮在半空）
+    for _ in range(1000):
+        mujoco.mj_step(m, d)
 
     robot = Piper()
     robot.set_base(PIPER_BASE)
@@ -230,9 +233,14 @@ def main() -> None:
     T_wo = T_wc * T_co
     print(f"最佳抓取(世界) = {T_wo.t.round(3)}  width={width:.3f}", flush=True)
 
-    # 环境 + viewer（env.step 把轨迹关节角写进 MuJoCo ctrl）
+    # 环境 + viewer（先启动 viewer，env.step 里 sync 让画面实时更新）
     arm_acts = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"joint{i}") for i in range(1, 7)]
     gripper_act = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, "gripper")
+
+    try:
+        viewer = mujoco.viewer.launch_passive(m, d)
+    except Exception:
+        viewer = None
 
     env = type("Env", (), {})()
     env.mj_model, env.mj_data = m, d
@@ -242,13 +250,10 @@ def main() -> None:
         d.ctrl[arm_acts] = action[:6]
         d.ctrl[gripper_act] = action[6] / 255.0 * 0.035  # 0=open .. 255=closed -> 0..0.035
         mujoco.mj_step(m, d)
+        if viewer is not None:
+            viewer.sync()
 
     env.step = step
-
-    try:
-        viewer = mujoco.viewer.launch_passive(m, d)
-    except Exception:
-        viewer = None
 
     execute_8stage(env, robot, T_wo)
     print("\n8 段轨迹执行完成", flush=True)
