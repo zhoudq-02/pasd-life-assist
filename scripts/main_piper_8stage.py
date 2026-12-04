@@ -68,19 +68,45 @@ def render(m, d, cam_name="cam"):
     return r.render(), rd.render()
 
 
+def color_bbox(rgb, target_class):
+    """合成场景颜色检测：红=apple、黄=banana、品红=box。返回 xyxy bbox 或 None。"""
+    r = rgb[:, :, 0].astype(int)
+    g = rgb[:, :, 1].astype(int)
+    b = rgb[:, :, 2].astype(int)
+    key = (target_class or '').lower()
+    color_map = {
+        'apple': (r > 100) & (g < 70) & (b < 70),
+        'banana': (r > 120) & (g > 90) & (b < 70),
+        'box': (r > 100) & (b > 100) & (g < 70),
+    }
+    mask = color_map.get(key)
+    if mask is None or int(mask.sum()) == 0:
+        return None
+    ys, xs = np.where(mask)
+    return [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())]
+
+
 def detect_grasp(rgb, depth, device, target_class=None):
     """YOLO + SAM + GraspNet -> (translation, rotation_matrix, width)。"""
     boxes, vis = detect_objects(rgb, target_class=target_class)
     Image.fromarray(cv2.cvtColor(vis, cv2.COLOR_BGR2RGB)).save(str(REPO / "sim_yolo.png"))
     print(f"YOLO 检测（目标={target_class or '自动'}）: {len(boxes)} 个框 -> sim_yolo.png", flush=True)
-    if not boxes:
-        print(f"未检测到{' ' + target_class if target_class else '任何物体'}，不预测抓取位姿，退出", flush=True)
+    if boxes:
+        bbox = max(boxes, key=lambda x: x["conf"])["xyxy"]
+    elif target_class:
+        # YOLO 认不出合成水果，回退到颜色检测（合成场景颜色固定，可靠）
+        bbox = color_bbox(rgb, target_class)
+        if bbox is None:
+            print(f"颜色也未找到 '{target_class}'，退出", flush=True)
+            return None
+        print(f"颜色检测到 '{target_class}'，bbox={bbox}", flush=True)
+    else:
+        print("未检测到任何物体，退出", flush=True)
         return None
     sam_mask = None
-    best_box = max(boxes, key=lambda x: x["conf"])
     predictor = choose_model()
     predictor.set_image(rgb)
-    _, sam_mask = process_sam_results(predictor(bboxes=[best_box["xyxy"]]))
+    _, sam_mask = process_sam_results(predictor(bboxes=[bbox]))
     if sam_mask is not None:
         Image.fromarray(sam_mask).save(str(REPO / "sim_sam_mask.png"))
 

@@ -30,6 +30,7 @@
 
     <worldbody>
         <light pos="1.3 0.7 2.5" dir="0 0 -1" directional="true" />
+		<light pos="0.85 0.8 1.2" dir="0 0 -1" directional="true" />
         <geom name="floor" size="0 0 0.05" type="plane" material="groundplane" />
 
         <camera name="cam" pos="0.85 0.8 1.6" xyaxes="0 -1 0 1 0 0.5" mode="fixed" />
@@ -41,14 +42,14 @@
             <geom name="mocap" type="sphere" size="0.000001"/>
         </body>
 
-        <body name="Apple" pos="1.1 0.6 0.9" quat="0.7071 0.7071 0 0">
+        <body name="Apple" pos="1.1 0.6 0.9" quat="1 0 0 0">
             <joint name="Apple_joint" type="free" damping="0.1"/>
-            <geom name="Apple" type="mesh" mesh="Apple" material="apple_mat" />
+            <geom name="Apple" type="sphere" size="0.045" rgba="0.9 0.05 0.05 1" />
         </body>
 
-        <body name="Banana" pos="1.0 0.7 0.9" quat="0 1 0 0">
+        <body name="Banana" pos="1.0 0.7 0.9" quat="1 0 0 0">
             <joint name="Banana_joint" type="free" damping="0.1"/>
-            <geom name="Banana" type="mesh" mesh="Banana" material="banana_mat" />
+            <geom name="Banana" type="capsule" size="0.022 0.08" rgba="1 0.9 0.1 1" />
         </body>
 
         <body name="Box" pos="1.1 0.8 0.9" quat="1 0 0 0">
