@@ -258,7 +258,8 @@ def main() -> None:
             input("\n按回车关闭 viewer...")
         except (EOFError, KeyboardInterrupt):
             pass
-        viewer.close()
+    # os._exit 绕过 mujoco viewer 析构时的 segfault（headless / conda run 下必现）
+    os._exit(0)
 
 
 if __name__ == "__main__":
